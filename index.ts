@@ -722,6 +722,7 @@ app.post('/api/ai/chat', authMiddleware, async (req: AuthRequest, res: Response)
 });
 
 // POST: Create a new workspace booking ticket
+// POST: Create booking. Generates an 8-character unique alphanumeric ticket code starting with NF-.
 app.post('/api/bookings', authMiddleware, async (req: AuthRequest, res: Response) => {
   try {
     const { nookId, bookingDate, feesPaid, timezone } = req.body;
