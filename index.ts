@@ -469,6 +469,7 @@ app.put('/api/nooks/:id', authMiddleware, async (req: AuthRequest, res: Response
 
 
 // 1. The Main AI Recommendation Route
+// POST: AI Assistant search. Leverages Groq completions to match user workday goals with catalog nooks.
 app.post('/api/ai/recommend', authMiddleware, async (req: AuthRequest, res: Response) => {
   try {
     const { goals } = req.body;
