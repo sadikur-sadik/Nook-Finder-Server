@@ -5,9 +5,9 @@
   "main": "index.js",
   "type": "module",
   "scripts": {
-    "build": "tsc",
-    "start": "ts-node index.ts",
-    "dev": "nodemon index.ts"
+    "build": "node init && tsc",
+    "start": "node init && ts-node index.ts",
+    "dev": "node init && nodemon index.ts"
   },
   "dependencies": {
     "cors": "^2.8.5",

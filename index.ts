@@ -71,7 +71,9 @@ app.use(cors({
   origin: (origin, callback) => {
     if (!origin) return callback(null, true);
     const isAllowed = allowedOrigins.includes(origin) || 
-                      (origin.endsWith('.vercel.app') && !origin.includes('//vercel.app'));
+                      (origin.endsWith('.vercel.app') && !origin.includes('//vercel.app')) ||
+                      /^http:\/\/localhost(:\d+)?$/.test(origin) ||
+                      /^http:\/\/127\.0\.0\.1(:\d+)?$/.test(origin);
     if (!isAllowed) {
       const msg = `The CORS policy for this site does not allow access from origin: ${origin}`;
       return callback(new Error(msg), false);
@@ -119,6 +121,10 @@ export async function authMiddleware(req: AuthRequest, res: Response, next: Next
       token = cookies['better-auth.session_token'] || cookies['session_token'] || null;
     }
 
+    console.log("[Backend Auth Middleware] Extracted token/JWT:", token);
+    console.log("[Backend Auth Middleware] req.headers.authorization:", req.headers.authorization);
+    console.log("[Backend Auth Middleware] req.headers.cookie:", req.headers.cookie);
+
     if (!token) {
       console.warn("[Auth Middleware] Authorization token or cookie is missing.");
       return res.status(401).json({ error: "Authentication session is required." });
@@ -126,23 +132,39 @@ export async function authMiddleware(req: AuthRequest, res: Response, next: Next
 
     let userId: string | null = null;
 
-    // 3. Strict JWT Verification using jose-cjs (using BETTER_AUTH_SECRET or JWT_SECRET)
+    // 3. Direct DB Lookup in the 'session' collection first
     try {
-      const secret = process.env.BETTER_AUTH_SECRET || process.env.JWT_SECRET || 'fallback-secret';
-      const secretKey = new TextEncoder().encode(secret);
-      const { payload } = await jwtVerify(token, secretKey);
-      if (payload) {
-        userId = (payload.userId || payload.sub || (payload.user as any)?.id) as string;
-        console.log("[Auth Middleware] JWT verified successfully for user ID:", userId);
+      const sessionDoc = await db.collection("session").findOne({ token: token });
+      if (sessionDoc) {
+        if (sessionDoc.expiresAt && new Date(sessionDoc.expiresAt) < new Date()) {
+          console.warn("[Auth Middleware] Session found but it is expired.");
+        } else {
+          userId = sessionDoc.userId;
+          console.log("[Auth Middleware] Session token looked up successfully in DB for user ID:", userId);
+        }
       }
-    } catch (jwtError: any) {
-      console.error(`[Auth Middleware] JWT verification failed: ${jwtError.message}`);
-      return res.status(401).json({ error: `Unauthorized: Invalid JWT token signature. ${jwtError.message}` });
+    } catch (dbErr: any) {
+      console.error("[Auth Middleware] Database session lookup error:", dbErr.message);
+    }
+
+    // 4. Fallback to JWT Verification (if not found in DB session and looks like a JWT)
+    if (!userId && token.includes('.')) {
+      try {
+        const secret = process.env.BETTER_AUTH_SECRET || process.env.JWT_SECRET || 'fallback-secret';
+        const secretKey = new TextEncoder().encode(secret);
+        const { payload } = await jwtVerify(token, secretKey);
+        if (payload) {
+          userId = (payload.userId || payload.sub || (payload.user as any)?.id) as string;
+          console.log("[Auth Middleware] JWT verified successfully for user ID:", userId);
+        }
+      } catch (jwtError: any) {
+        console.error(`[Auth Middleware] JWT verification failed: ${jwtError.message}`);
+      }
     }
 
     if (!userId) {
-      console.warn("[Auth Middleware] Invalid session or JWT token.");
-      return res.status(401).json({ error: "Unauthorized: Invalid session or JWT token structure." });
+      console.warn("[Auth Middleware] Invalid session or token.");
+      return res.status(401).json({ error: "Unauthorized: Invalid or expired session token." });
     }
 
     // 5. Query the 'user' collection using the resolved userId (supporting both string and ObjectId check)
@@ -316,10 +338,8 @@ app.get('/api/nooks/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
 
-    // Strict 24-character hexadecimal regex validation
-    const hex24Regex = /^[0-9a-fA-F]{24}$/;
-    if (!id || !hex24Regex.test(id)) {
-      return res.status(400).json({ error: "Invalid nook ID format" });
+    if (!id) {
+      return res.status(400).json({ error: "Nook ID is required" });
     }
 
     const nooksCollection = db.collection("nooks");
@@ -355,12 +375,20 @@ app.delete('/api/nooks/:id', authMiddleware, async (req: AuthRequest, res: Respo
       return res.status(401).json({ error: "User session context missing" });
     }
 
-    if (!ObjectId.isValid(id)) {
-      return res.status(400).json({ error: "Invalid nook ID format" });
-    }
-
     const nooksCollection = db.collection("nooks");
-    const nook = await nooksCollection.findOne({ _id: new ObjectId(id) });
+    let nookQuery: any = { _id: id };
+    try {
+      if (ObjectId.isValid(id)) {
+        nookQuery = {
+          $or: [
+            { _id: id },
+            { _id: new ObjectId(id) }
+          ]
+        };
+      }
+    } catch (_) {}
+
+    const nook = await nooksCollection.findOne(nookQuery);
 
     if (!nook) {
       return res.status(404).json({ error: "Nook workspace not found" });
@@ -370,7 +398,7 @@ app.delete('/api/nooks/:id', authMiddleware, async (req: AuthRequest, res: Respo
       return res.status(403).json({ error: "Forbidden: You do not own this nook listing" });
     }
 
-    const result = await nooksCollection.deleteOne({ _id: new ObjectId(id) });
+    const result = await nooksCollection.deleteOne(nookQuery);
     if (result.deletedCount === 1) {
       return res.status(200).json({
         success: true,
@@ -408,12 +436,20 @@ app.put('/api/nooks/:id', authMiddleware, async (req: AuthRequest, res: Response
       return res.status(400).json({ error: "Missing required workspace parameters" });
     }
 
-    if (!ObjectId.isValid(id)) {
-      return res.status(400).json({ error: "Invalid nook ID format" });
-    }
-
     const nooksCollection = db.collection("nooks");
-    const nook = await nooksCollection.findOne({ _id: new ObjectId(id) });
+    let nookQuery: any = { _id: id };
+    try {
+      if (ObjectId.isValid(id)) {
+        nookQuery = {
+          $or: [
+            { _id: id },
+            { _id: new ObjectId(id) }
+          ]
+        };
+      }
+    } catch (_) {}
+
+    const nook = await nooksCollection.findOne(nookQuery);
 
     if (!nook) {
       return res.status(404).json({ error: "Nook workspace not found" });
@@ -443,7 +479,7 @@ app.put('/api/nooks/:id', authMiddleware, async (req: AuthRequest, res: Response
       }
     };
 
-    const result = await nooksCollection.updateOne({ _id: new ObjectId(id) }, updateDoc);
+    const result = await nooksCollection.updateOne(nookQuery, updateDoc);
     if (result.matchedCount === 1) {
       return res.status(200).json({
         success: true,
@@ -455,6 +491,84 @@ app.put('/api/nooks/:id', authMiddleware, async (req: AuthRequest, res: Response
 
   } catch (error) {
     console.error("Error updating nook:", error);
+    return res.status(500).json({ error: "Internal Server Error" });
+  }
+});
+
+// PATCH: Partial update of an owned Nook document
+app.patch('/api/nooks/:id', authMiddleware, async (req: AuthRequest, res: Response) => {
+  try {
+    const { id } = req.params;
+    if (!id) {
+      return res.status(400).json({ error: "Nook ID parameter is required" });
+    }
+
+    if (!req.user) {
+      return res.status(401).json({ error: "User session context missing" });
+    }
+
+    const nooksCollection = db.collection("nooks");
+    let nookQuery: any = { _id: id };
+    try {
+      if (ObjectId.isValid(id)) {
+        nookQuery = {
+          $or: [
+            { _id: id },
+            { _id: new ObjectId(id) }
+          ]
+        };
+      }
+    } catch (_) {}
+
+    const nook = await nooksCollection.findOne(nookQuery);
+
+    if (!nook) {
+      return res.status(404).json({ error: "Nook workspace not found" });
+    }
+
+    if (nook.userId !== req.user.userId) {
+      return res.status(403).json({ error: "Forbidden: You do not own this nook listing" });
+    }
+
+    // Build dynamic update document based on fields present in request body
+    const allowedFields = [
+      'name', 'type', 'address', 'noiseLevel', 'outletDensity',
+      'wifiSpeed', 'openingTime', 'closingTime', 'foodAvailable',
+      'vibe', 'description', 'imageUrl', 'timezone', 'fees'
+    ];
+
+    const updateFields: any = {};
+    for (const field of allowedFields) {
+      if (req.body[field] !== undefined) {
+        if (field === 'wifiSpeed') {
+          updateFields[field] = Number(req.body[field]);
+        } else if (field === 'foodAvailable') {
+          updateFields[field] = Boolean(req.body[field]);
+        } else {
+          updateFields[field] = req.body[field];
+        }
+      }
+    }
+
+    if (Object.keys(updateFields).length === 0) {
+      return res.status(400).json({ error: "No update fields provided" });
+    }
+
+    updateFields.updatedAt = new Date().toISOString();
+
+    const result = await nooksCollection.updateOne(nookQuery, { $set: updateFields });
+    if (result.matchedCount === 1) {
+      return res.status(200).json({
+        success: true,
+        message: "Workspace nook patched successfully",
+        updatedFields: Object.keys(updateFields)
+      });
+    } else {
+      return res.status(500).json({ error: "Patch update failed" });
+    }
+
+  } catch (error) {
+    console.error("Error patching nook:", error);
     return res.status(500).json({ error: "Internal Server Error" });
   }
 });
@@ -729,13 +843,20 @@ app.post('/api/bookings', authMiddleware, async (req: AuthRequest, res: Response
       return res.status(401).json({ error: "User session context missing" });
     }
 
-    const hex24Regex = /^[0-9a-fA-F]{24}$/;
-    if (!hex24Regex.test(nookId)) {
-      return res.status(400).json({ error: "Invalid nook ID format" });
-    }
-
     const nooksCollection = db.collection("nooks");
-    const nook = await nooksCollection.findOne({ _id: new ObjectId(nookId) });
+    let nookQuery: any = { _id: nookId };
+    try {
+      if (ObjectId.isValid(nookId)) {
+        nookQuery = {
+          $or: [
+            { _id: nookId },
+            { _id: new ObjectId(nookId) }
+          ]
+        };
+      }
+    } catch (_) {}
+
+    const nook = await nooksCollection.findOne(nookQuery);
 
     if (!nook) {
       return res.status(404).json({ error: "Nook workspace not found" });
@@ -743,9 +864,11 @@ app.post('/api/bookings', authMiddleware, async (req: AuthRequest, res: Response
 
     // Safely parse host/owner ID
     let ownerIdObj: any = nook.userId;
-    if (typeof nook.userId === 'string' && hex24Regex.test(nook.userId)) {
-      ownerIdObj = new ObjectId(nook.userId);
-    }
+    try {
+      if (typeof nook.userId === 'string' && ObjectId.isValid(nook.userId)) {
+        ownerIdObj = new ObjectId(nook.userId);
+      }
+    } catch (_) {}
 
     // Generate secure 8-character ticket code starting with NF- (e.g. NF-82A9C)
     const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -755,11 +878,25 @@ app.post('/api/bookings', authMiddleware, async (req: AuthRequest, res: Response
     }
     const ticketCode = `NF-${codeStr}`;
 
+    let buyerIdParsed: any = req.user.userId;
+    try {
+      if (ObjectId.isValid(req.user.userId)) {
+        buyerIdParsed = new ObjectId(req.user.userId);
+      }
+    } catch (_) {}
+
+    let nookIdParsed: any = nookId;
+    try {
+      if (ObjectId.isValid(nookId)) {
+        nookIdParsed = new ObjectId(nookId);
+      }
+    } catch (_) {}
+
     const bookingDoc = {
-      nookId: new ObjectId(nookId),
+      nookId: nookIdParsed,
       nookName: nook.name,
       nookAddress: nook.address,
-      buyerId: new ObjectId(req.user.userId),
+      buyerId: buyerIdParsed,
       buyerName: req.user.userName,
       buyerEmail: req.user.userEmail,
       ownerId: ownerIdObj,
@@ -880,6 +1017,18 @@ Rough description idea: ${ideaText}`;
     console.error("Error in AI description generation endpoint:", error);
     return res.status(500).json({ error: "Failed to generate AI description" });
   }
+});
+
+// Global 404 Route Handler - returns JSON instead of standard raw HTML "Cannot GET"
+app.use((req: Request, res: Response, next: NextFunction) => {
+  // Exclude root and health paths to avoid interfering with landing routes
+  if (req.path === '/' || req.path === '/health') {
+    return next();
+  }
+  return res.status(404).json({
+    success: false,
+    message: `Cannot ${req.method} ${req.url} - Endpoint not found on NookFinder-Server`
+  });
 });
 
 // Health check
