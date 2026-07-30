@@ -60,6 +60,7 @@ export interface AuthRequest extends Request {
 const app = express();
 
 // Enable CORS for frontend local and production servers
+// Whitelist containing local development origins and the deployed Vercel production frontend
 const allowedOrigins = ['http://localhost:3000', 'http://127.0.0.1:3000', 'https://nook-finder.vercel.app'];
 app.use(cors({
   origin: (origin, callback) => {
