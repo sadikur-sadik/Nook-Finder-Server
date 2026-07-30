@@ -85,3 +85,9 @@ This repository is pre-configured with a `vercel.json` routing configuration to 
 ### 📍 Bookings
 *   **POST /api/bookings** - Generates a secure booking ticket code (e.g. NF-XXXXX) and creates a booking (Requires auth).
 *   **GET /api/bookings/my-tickets** - Retrieves booking tickets for the logged-in user (Requires auth).
+
+## 🔐 Environment Variables Detail
+*   PORT - Local server listener port (defaults to 5000).
+*   MONGODB_URI - MongoDB Atlas connection string.
+*   JWT_SECRET / BETTER_AUTH_SECRET - Secrets used to sign and verify session tokens.
+*   GROQ_API_KEY - API token used for Llama AI assistant recommendations.
