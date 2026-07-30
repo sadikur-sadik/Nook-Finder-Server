@@ -894,6 +894,15 @@ app.get('/health', (_req: Request, res: Response) => {
   res.status(200).json({ status: 'healthy', timestamp: new Date() });
 });
 
+// Root landing page
+app.get('/', (_req: Request, res: Response) => {
+  res.status(200).json({
+    message: "Welcome to NookFinder API Server",
+    status: "online",
+    timestamp: new Date()
+  });
+});
+
 // 1. Export the Express app instance (CRITICAL for Vercel Serverless mounting)
 export default app;
 
