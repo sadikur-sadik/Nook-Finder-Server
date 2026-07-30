@@ -91,3 +91,7 @@ This repository is pre-configured with a `vercel.json` routing configuration to 
 *   MONGODB_URI - MongoDB Atlas connection string.
 *   JWT_SECRET / BETTER_AUTH_SECRET - Secrets used to sign and verify session tokens.
 *   GROQ_API_KEY - API token used for Llama AI assistant recommendations.
+
+## 🔍 Troubleshooting
+*   **CORS Blocked**: Verify that your client origin is explicitly listed in llowedOrigins inside index.ts.
+*   **Database Connectivity**: Ensure that the IP address of your runtime environment is whitelisted in your MongoDB Atlas network settings.
