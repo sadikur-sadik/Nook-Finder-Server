@@ -197,6 +197,7 @@ export async function authMiddleware(req: AuthRequest, res: Response, next: Next
 // 3. ROUTE ENDPOINTS
 
 // POST: Add a new Nook
+// POST: Add a new nook workspace. Validates coordinates, amenities, and owner session context.
 app.post('/api/nooks', authMiddleware, async (req: AuthRequest, res: Response) => {
   try {
     const {
