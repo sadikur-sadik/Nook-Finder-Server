@@ -71,3 +71,13 @@ The backend routes feature blazing-fast completions using Meta's **Llama 3.1 (8B
 This repository is pre-configured with a `vercel.json` routing configuration to deploy natively to Vercel:
 - **Serverless Wrapper:** Exports the default Express `app` instance, allowing it to compile as a serverless function inside `@vercel/node`.
 - **CORS Headers:** Explicitly opens options preflight and methods configuration for your deployed frontend web client (`https://nook-finder.vercel.app`).
+
+## 🛣️ API Endpoints
+
+### 📍 Nook Workspaces
+*   **POST /api/nooks** - Creates a new nook workspace (Requires auth).
+*   **GET /api/nooks** - Searches, filters, and sorts public nook workspaces.
+*   **GET /api/nooks/user-owned** - Retrieves nook workspaces owned by the logged-in user (Requires auth).
+*   **GET /api/nooks/:id** - Retrieves details of a specific nook by ID.
+*   **PUT /api/nooks/:id** - Updates an owned nook workspace (Requires auth).
+*   **DELETE /api/nooks/:id** - Deletes an owned nook workspace (Requires auth).
