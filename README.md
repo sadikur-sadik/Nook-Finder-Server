@@ -26,7 +26,7 @@ The backend routes feature blazing-fast completions using Meta's **Llama 3.1 (8B
 
 ## 🛠️ Technology Stack
 *   **Runtime Environment:** Node.js (TypeScript v5)
-*   **Web Framework:** Express.js (v5)
+*   **Web Framework:** Express.js (v4)
 *   **Database:** MongoDB (Native MongoClient driver)
 *   **Session Decoding:** jose-cjs
 *   **AI Integration:** Groq completions endpoint via native `fetch`
