@@ -89,6 +89,8 @@ app.use(async (_req: Request, _res: Response, next: NextFunction) => {
 });
 
 // Hybrid Authentication Middleware
+// Hybrid Authentication Middleware: Resolves user sessions by checking Bearer tokens,
+// fallback cookies, verifying JWT signatures, or looking up session tokens in the database.
 export async function authMiddleware(req: AuthRequest, res: Response, next: NextFunction) {
   try {
     let token: string | null = null;
