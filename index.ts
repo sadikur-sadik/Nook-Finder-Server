@@ -60,14 +60,20 @@ export interface AuthRequest extends Request {
 
 const app = express();
 
-// Enable CORS for frontend local and production servers
-// Whitelist containing local development origins and the deployed Vercel production frontend
-const allowedOrigins = ['http://localhost:3000', 'http://127.0.0.1:3000', 'https://nook-finder.vercel.app'];
+const allowedOrigins = [
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
+  'https://nook-finder.vercel.app',
+  process.env.FRONTEND_URL
+].filter(Boolean) as string[];
+
 app.use(cors({
   origin: (origin, callback) => {
     if (!origin) return callback(null, true);
-    if (allowedOrigins.indexOf(origin) === -1) {
-      const msg = 'The CORS policy for this site does not allow access from the specified Origin.';
+    const isAllowed = allowedOrigins.includes(origin) || 
+                      (origin.endsWith('.vercel.app') && !origin.includes('//vercel.app'));
+    if (!isAllowed) {
+      const msg = `The CORS policy for this site does not allow access from origin: ${origin}`;
       return callback(new Error(msg), false);
     }
     return callback(null, true);
@@ -120,36 +126,23 @@ export async function authMiddleware(req: AuthRequest, res: Response, next: Next
 
     let userId: string | null = null;
 
-    // 3. Attempt JWT Verification using jose-cjs (using BETTER_AUTH_SECRET or JWT_SECRET)
+    // 3. Strict JWT Verification using jose-cjs (using BETTER_AUTH_SECRET or JWT_SECRET)
     try {
       const secret = process.env.BETTER_AUTH_SECRET || process.env.JWT_SECRET || 'fallback-secret';
       const secretKey = new TextEncoder().encode(secret);
       const { payload } = await jwtVerify(token, secretKey);
       if (payload) {
-        userId = (payload.userId || payload.sub) as string;
+        userId = (payload.userId || payload.sub || (payload.user as any)?.id) as string;
         console.log("[Auth Middleware] JWT verified successfully for user ID:", userId);
       }
     } catch (jwtError: any) {
-      console.log(`[Auth Middleware] JWT verification failed/bypassed: ${jwtError.message}`);
-    }
-
-    // 4. If not verified via JWT, look up the session token in the database
-    if (!userId) {
-      const sessionDoc = await db.collection("session").findOne({ token: token });
-      if (sessionDoc) {
-        // Verify if session has expired
-        const isExpired = new Date() > new Date(sessionDoc.expiresAt);
-        if (isExpired) {
-          console.warn("[Auth Middleware] Database session has expired.");
-          return res.status(401).json({ error: "Session has expired. Please log in again." });
-        }
-        userId = sessionDoc.userId;
-      }
+      console.error(`[Auth Middleware] JWT verification failed: ${jwtError.message}`);
+      return res.status(401).json({ error: `Unauthorized: Invalid JWT token signature. ${jwtError.message}` });
     }
 
     if (!userId) {
       console.warn("[Auth Middleware] Invalid session or JWT token.");
-      return res.status(401).json({ error: "Unauthorized: Invalid session or JWT token." });
+      return res.status(401).json({ error: "Unauthorized: Invalid session or JWT token structure." });
     }
 
     // 5. Query the 'user' collection using the resolved userId (supporting both string and ObjectId check)
