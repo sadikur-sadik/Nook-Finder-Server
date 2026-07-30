@@ -37,6 +37,7 @@ async function disconnectFromMongoDB() {
 }
 const app = express();
 // Enable CORS for frontend local and production servers
+// Whitelist containing local development origins and the deployed Vercel production frontend
 const allowedOrigins = ['http://localhost:3000', 'http://127.0.0.1:3000', 'https://nook-finder.vercel.app'];
 app.use(cors({
     origin: (origin, callback) => {
@@ -52,6 +53,8 @@ app.use(cors({
 }));
 app.use(express.json());
 // Global MongoDB lazy connection middleware (for Vercel Serverless environment support)
+// Middleware that initializes/verifies the MongoDB connection on demand.
+// This is critical for Vercel's serverless scale-to-zero environment, preventing cold-start timeouts.
 app.use(async (_req, _res, next) => {
     try {
         await connectToMongoDB();
@@ -62,6 +65,8 @@ app.use(async (_req, _res, next) => {
     }
 });
 // Hybrid Authentication Middleware
+// Hybrid Authentication Middleware: Resolves user sessions by checking Bearer tokens,
+// fallback cookies, verifying JWT signatures, or looking up session tokens in the database.
 export async function authMiddleware(req, res, next) {
     try {
         let token = null;
@@ -154,6 +159,7 @@ export async function authMiddleware(req, res, next) {
 }
 // 3. ROUTE ENDPOINTS
 // POST: Add a new Nook
+// POST: Add a new nook workspace. Validates coordinates, amenities, and owner session context.
 app.post('/api/nooks', authMiddleware, async (req, res) => {
     try {
         const { name, type, address, noiseLevel, outletDensity, wifiSpeed, openingTime, closingTime, foodAvailable, vibe, description, imageUrl, timezone, fees } = req.body;
@@ -379,6 +385,7 @@ app.put('/api/nooks/:id', authMiddleware, async (req, res) => {
     }
 });
 // 1. The Main AI Recommendation Route
+// POST: AI Assistant search. Leverages Groq completions to match user workday goals with catalog nooks.
 app.post('/api/ai/recommend', authMiddleware, async (req, res) => {
     try {
         const { goals } = req.body;
@@ -585,6 +592,7 @@ app.post('/api/ai/chat', authMiddleware, async (req, res) => {
     }
 });
 // POST: Create a new workspace booking ticket
+// POST: Create booking. Generates an 8-character unique alphanumeric ticket code starting with NF-.
 app.post('/api/bookings', authMiddleware, async (req, res) => {
     try {
         const { nookId, bookingDate, feesPaid, timezone } = req.body;
@@ -726,6 +734,14 @@ Rough description idea: ${ideaText}`;
 // Health check
 app.get('/health', (_req, res) => {
     res.status(200).json({ status: 'healthy', timestamp: new Date() });
+});
+// Root landing page
+app.get('/', (_req, res) => {
+    res.status(200).json({
+        message: "Welcome to NookFinder API Server",
+        status: "online",
+        timestamp: new Date()
+    });
 });
 // 1. Export the Express app instance (CRITICAL for Vercel Serverless mounting)
 export default app;
