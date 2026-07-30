@@ -81,3 +81,7 @@ This repository is pre-configured with a `vercel.json` routing configuration to 
 *   **GET /api/nooks/:id** - Retrieves details of a specific nook by ID.
 *   **PUT /api/nooks/:id** - Updates an owned nook workspace (Requires auth).
 *   **DELETE /api/nooks/:id** - Deletes an owned nook workspace (Requires auth).
+
+### 📍 Bookings
+*   **POST /api/bookings** - Generates a secure booking ticket code (e.g. NF-XXXXX) and creates a booking (Requires auth).
+*   **GET /api/bookings/my-tickets** - Retrieves booking tickets for the logged-in user (Requires auth).
