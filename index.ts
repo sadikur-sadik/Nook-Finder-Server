@@ -77,6 +77,8 @@ app.use(cors({
 app.use(express.json());
 
 // Global MongoDB lazy connection middleware (for Vercel Serverless environment support)
+// Middleware that initializes/verifies the MongoDB connection on demand.
+// This is critical for Vercel's serverless scale-to-zero environment, preventing cold-start timeouts.
 app.use(async (_req: Request, _res: Response, next: NextFunction) => {
   try {
     await connectToMongoDB();
